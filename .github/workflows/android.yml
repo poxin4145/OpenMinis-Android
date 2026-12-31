@@ -39,7 +39,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       # rclone.aar is a build artifact (see deps/build_rclone_android.sh),
       # not vendored; the app module depends on it from app/libs.
