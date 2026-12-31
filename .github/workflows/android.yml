@@ -45,7 +45,7 @@ jobs:
       # not vendored; the app module depends on it from app/libs.
       - name: Cache rclone.aar
         id: rclone-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: src/android/app/libs/rclone.aar
           key: rclone-aar-${{ hashFiles('deps/rclone-mobile/**', 'deps/build_rclone_android.sh') }}
