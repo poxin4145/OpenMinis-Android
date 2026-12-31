@@ -1,0 +1,93 @@
+name: Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, android-only]
+    paths:
+      - "src/android/**"
+      - "src/shared/**"
+      - "deps/rclone-mobile/**"
+      - "deps/build_rclone_android.sh"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "src/android/**"
+      - "src/shared/**"
+      - "deps/rclone-mobile/**"
+      - "deps/build_rclone_android.sh"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # rclone.aar is a build artifact (see deps/build_rclone_android.sh),
+      # not vendored; the app module depends on it from app/libs.
+      - name: Cache rclone.aar
+        id: rclone-cache
+        uses: actions/cache@v4
+        with:
+          path: src/android/app/libs/rclone.aar
+          key: rclone-aar-${{ hashFiles('deps/rclone-mobile/**', 'deps/build_rclone_android.sh') }}
+
+      - name: Set up Go (for rclone.aar)
+        if: steps.rclone-cache.outputs.cache-hit != 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: deps/rclone-mobile/go.mod
+          cache-dependency-path: deps/rclone-mobile/go.sum
+
+      - name: Compile rclone.aar with gomobile
+        if: steps.rclone-cache.outputs.cache-hit != 'true'
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20260813181013-1960c775504c
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          gomobile init
+          ./deps/build_rclone_android.sh
+          mkdir -p src/android/app/libs
+          cp deps/build/rclone/rclone.aar src/android/app/libs/rclone.aar
+
+      # No unit tests / lint in CI (owner's choice): build the APK only.
+      # The Kotlin compiler OOMs at the repo default -Xmx2048m on this
+      # codebase (1M+ lines); the runner has 16 GB, so the Build APK step
+      # gives Gradle and the Kotlin daemon real headroom.
+      # Installable APK for sideloading. Without the maintainer keystore
+      # env vars the release build falls back to debug signing, which is
+      # fine for personal installs (updates must keep the same signing).
+      - name: Build APK
+        working-directory: src/android
+        run: >-
+          ./gradlew :app:assembleGithubRelease
+          -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8"
+          -Pkotlin.daemon.jvmargs=-Xmx4g
+          --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: openminis-apk
+          path: src/android/app/build/outputs/apk/github/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
