@@ -52,7 +52,7 @@ jobs:
 
       - name: Set up Go (for rclone.aar)
         if: steps.rclone-cache.outputs.cache-hit != 'true'
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: deps/rclone-mobile/go.mod
           cache-dependency-path: deps/rclone-mobile/go.sum
