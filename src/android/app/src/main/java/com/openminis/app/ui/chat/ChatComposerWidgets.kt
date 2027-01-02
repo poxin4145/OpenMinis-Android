@@ -452,6 +452,53 @@ internal fun MicButton(
     }
 }
 
+/**
+ * "No system prompt" toggle, sitting left of the mic button.
+ *
+ * Same 38dp circle as its neighbours. The glyph is the word for "prompt"
+ * (提示): plain grey while OFF (system prompt sent as usual), and struck
+ * through on a filled primary disc while ON (no system prompt sent), so
+ * the state reads at a glance. Persisted via [NoSystemPromptPrefs];
+ * default OFF.
+ */
+@Composable
+internal fun NoSystemPromptButton(
+    enabled: Boolean,
+    onToggle: () -> Unit,
+) {
+    val description = stringResource(
+        if (enabled) R.string.chat_no_system_prompt_on
+        else R.string.chat_no_system_prompt_off
+    )
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .background(
+                if (enabled) MaterialTheme.colorScheme.primary
+                else ChatColors.inputIconBg,
+                CircleShape,
+            )
+            .border(
+                0.5.dp,
+                if (enabled) Color.Transparent else ChatColors.inputIconBorder,
+                CircleShape,
+            )
+            .clip(CircleShape)
+            .semantics { contentDescription = description }
+            .clickable(onClick = onToggle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.chat_no_system_prompt_glyph),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (enabled) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+            textDecoration = if (enabled) TextDecoration.LineThrough else null,
+        )
+    }
+}
+
 // ─── Tool Preview Thumbnail (iOS: ToolPreviewThumbnail — tool-specific preview) ──
 
 /**

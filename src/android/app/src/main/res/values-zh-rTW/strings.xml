@@ -1962,6 +1962,9 @@
     <string name="voice_panel_toggle_recording">開始/停止錄音</string>
     <string name="voice_panel_delete">刪除語音文字</string>
     <string name="voice_panel_read_replies">朗讀回覆</string>
+    <string name="chat_no_system_prompt_glyph">提示</string>
+    <string name="chat_no_system_prompt_on">不要系統提示詞：已開啟，請求不傳送系統提示詞。點按關閉。</string>
+    <string name="chat_no_system_prompt_off">不要系統提示詞：已關閉，請求正常傳送系統提示詞。點按開啟。</string>
     <string name="read_aloud_volume">朗讀音量</string>
     <string name="tts_capsule_picker_title">語音播報模型</string>
     <string name="tts_capsule_system_engine">系統 TTS</string>

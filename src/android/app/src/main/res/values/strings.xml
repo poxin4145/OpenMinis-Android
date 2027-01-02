@@ -2133,6 +2133,9 @@
     <string name="voice_panel_toggle_recording">Toggle recording</string>
     <string name="voice_panel_delete">Delete dictated text</string>
     <string name="voice_panel_read_replies">Read replies</string>
+    <string name="chat_no_system_prompt_glyph">Sys</string>
+    <string name="chat_no_system_prompt_on">No system prompt: on. Requests are sent without a system prompt. Tap to turn off.</string>
+    <string name="chat_no_system_prompt_off">No system prompt: off. Requests include the system prompt. Tap to turn on.</string>
     <string name="read_aloud_volume">Read-aloud volume</string>
     <string name="tts_capsule_picker_title">Voice Output Model</string>
     <string name="tts_capsule_system_engine">System TTS</string>

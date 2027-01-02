@@ -8126,6 +8126,20 @@ fun ChatScreen(
                         // RECOVERABLE states, explained inside the panel with a
                         // link to the relevant settings rather than by silently
                         // removing the control.
+                        // "No system prompt" toggle, left of the voice
+                        // button. Default OFF (prompt sent as usual); ON
+                        // sends requests with no system prompt at all.
+                        // Global + persisted (NoSystemPromptPrefs).
+                        remember { NoSystemPromptPrefs.init(context) }
+                        val noSystemPrompt by NoSystemPromptPrefs.enabled.collectAsState()
+                        NoSystemPromptButton(
+                            enabled = noSystemPrompt,
+                            onToggle = {
+                                NoSystemPromptPrefs.setEnabled(context, !noSystemPrompt)
+                            },
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+
                         if (com.openminis.app.speech.SpeechRecognitionManager.hasMicrophoneHardware) {
                             MicButton(
                                 isRecording = !com.openminis.app.ui.chat.voice.VoiceModePrefs.isVoiceActive &&

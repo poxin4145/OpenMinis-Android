@@ -1733,7 +1733,7 @@ class ChatViewModel(
     internal suspend fun userPromptSentTime(sessionId: String, promptText: String): String? {
         // [FIX-261029-23] Never without user text (an image or file alone);
         // for a scheduled fire, the task's own prompt ([PAR-261107-01]).
-        if (isHelper || !UserMessageTime.hasText(UserMessageTime.stampText(promptText)) || !UserMessageTime.stamps(promptText)) return null
+        if (isHelper || noSystemPromptEnabled() || !UserMessageTime.hasText(UserMessageTime.stampText(promptText)) || !UserMessageTime.stamps(promptText)) return null
         val now = System.currentTimeMillis()
         return if (UserMessageTime.isDue(now, chatRepository.lastSentTime(sessionId))) UserMessageTime.stamp(now) else null
     }
@@ -5765,6 +5765,10 @@ class ChatViewModel(
      * growth is what stops this from firing every single round.
      */
     private fun personaReminderIsDue(contextTokens: Int): Boolean {
+        // The reminder tells the model to honour SOUL.md/GLOBAL.md "at the
+        // top of the system prompt"; with the no-system-prompt toggle ON
+        // there is no such prompt, so never inject it.
+        if (noSystemPromptEnabled()) return false
         if (contextTokens < personaReminderContextTokens) return false
         val last = lastPersonaReminderContextTokens
         if (last != null) {
@@ -9352,7 +9356,7 @@ class ChatViewModel(
         val systemPrompt = if ((provider as? com.openminis.app.provider.anthropic.AnthropicProvider)?.isOAuth == true) {
             val prefix = com.openminis.app.auth.ClaudeOAuthManager.ANTHROPIC_OAUTH_IDENTIFIER_PROMPT
             if (baseSystemPrompt?.startsWith(prefix) == true) baseSystemPrompt
-            else "$prefix\n\n${baseSystemPrompt ?: ""}"
+            else baseSystemPrompt?.let { "$prefix\n\n$it" }
         } else baseSystemPrompt
 
         // _isStreaming was already set synchronously by the caller.
@@ -10672,7 +10676,7 @@ class ChatViewModel(
             val systemPrompt = if ((provider as? com.openminis.app.provider.anthropic.AnthropicProvider)?.isOAuth == true) {
                 val prefix = com.openminis.app.auth.ClaudeOAuthManager.ANTHROPIC_OAUTH_IDENTIFIER_PROMPT
                 if (baseSystemPrompt?.startsWith(prefix) == true) baseSystemPrompt
-                else "$prefix\n\n${baseSystemPrompt ?: ""}"
+                else baseSystemPrompt?.let { "$prefix\n\n$it" }
             } else baseSystemPrompt
 
             // Start agent loop with fallback. _isStreaming was set synchronously at top.
@@ -11133,7 +11137,7 @@ class ChatViewModel(
             val systemPrompt = if ((provider as? com.openminis.app.provider.anthropic.AnthropicProvider)?.isOAuth == true) {
                 val prefix = com.openminis.app.auth.ClaudeOAuthManager.ANTHROPIC_OAUTH_IDENTIFIER_PROMPT
                 if (baseSystemPrompt?.startsWith(prefix) == true) baseSystemPrompt
-                else "$prefix\n\n${baseSystemPrompt ?: ""}"
+                else baseSystemPrompt?.let { "$prefix\n\n$it" }
             } else baseSystemPrompt
 
             // _isStreaming was already set synchronously at the top.
@@ -18167,7 +18171,26 @@ class ChatViewModel(
             chatRepository.appendMessage(sid, role, partsJson).id
         }
 
+    /**
+     * True while the composer's "no system prompt" toggle is ON for this
+     * (main) chat. Helper/sub-agent sessions are exempt: their system
+     * prompt carries their task instructions.
+     */
+    private fun noSystemPromptEnabled(): Boolean =
+        !isHelper && NoSystemPromptPrefs.isEnabled(context)
+
     private fun buildSystemPrompt(): String? {
+        // "No system prompt" toggle ON: send none at all. Everything the
+        // prompt would carry — identity/SOUL personality, tool bullets,
+        // skill/MCP fragments, memory fragments, runtime context — is part
+        // of the single string built below, so returning null omits it
+        // all. Every provider then omits its system field (OpenAI system
+        // message / Responses instructions, Anthropic `system`, Gemini
+        // systemInstruction); the one exception is Anthropic OAuth, whose
+        // provider force-prepends the Claude Code identifier Anthropic's
+        // server gate requires. Tool definitions are protocol fields, not
+        // prompt text, and are still sent.
+        if (noSystemPromptEnabled()) return null
         // Cache-friendly layout: keep `base` byte-stable by stripping out anything
         // that varies per request, then append a "Runtime context" suffix at the
         // very end with all the dynamic bits (date, timezone, locale, configured
@@ -19799,7 +19822,7 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
             val systemPrompt = if ((provider as? com.openminis.app.provider.anthropic.AnthropicProvider)?.isOAuth == true) {
                 val prefix = com.openminis.app.auth.ClaudeOAuthManager.ANTHROPIC_OAUTH_IDENTIFIER_PROMPT
                 if (baseSystemPrompt?.startsWith(prefix) == true) baseSystemPrompt
-                else "$prefix\n\n${baseSystemPrompt ?: ""}"
+                else baseSystemPrompt?.let { "$prefix\n\n$it" }
             } else baseSystemPrompt
 
             // [FIX-261127-SUBAGENT-QUEUE-ANDROID] The OAuth refresh and the
@@ -20129,7 +20152,7 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                 if ((provider as? com.openminis.app.provider.anthropic.AnthropicProvider)?.isOAuth == true) {
                     val prefix = com.openminis.app.auth.ClaudeOAuthManager.ANTHROPIC_OAUTH_IDENTIFIER_PROMPT
                     if (baseSystemPrompt?.startsWith(prefix) == true) baseSystemPrompt
-                    else "$prefix\n\n${baseSystemPrompt ?: ""}"
+                    else baseSystemPrompt?.let { "$prefix\n\n$it" }
                 } else baseSystemPrompt
 
             AppLogger.info(TAG_STREAM, "resume _isStreaming=true (sid=$activeSessionId)")
@@ -20731,7 +20754,10 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
     private data class ToolResultData(val output: String, val success: Boolean, val durationMs: Long = 0L)
 
     private fun MessageEntity.toLLMMessage(): LLMMessage =
-        ChatHistoryRebuild.toLLMMessage(this, mediaStore.mediaBaseDir, ::visionPlaceholderFor)
+        ChatHistoryRebuild.toLLMMessage(
+            this, mediaStore.mediaBaseDir, ::visionPlaceholderFor,
+            suppressSentTime = noSystemPromptEnabled(),
+        )
 
     /**
      * Extract a string value for `key` from *partial* (possibly truncated) JSON
@@ -20960,7 +20986,8 @@ internal object ChatHistoryRebuild {
         entity: MessageEntity,
         mediaBaseDir: java.io.File,
         visionPlaceholderFor: (String?) -> String?,
-    ): LLMMessage = toLLMMessage(entity, mediaBaseDir, java.io.File(mediaBaseDir.parentFile, "minis-sessions"), visionPlaceholderFor)
+        suppressSentTime: Boolean = false,
+    ): LLMMessage = toLLMMessage(entity, mediaBaseDir, java.io.File(mediaBaseDir.parentFile, "minis-sessions"), visionPlaceholderFor, suppressSentTime)
 
     /** [sessionsRoot] is `filesDir/minis-sessions`, where the model's copies are ([FIX-261121-11]). */
     fun toLLMMessage(
@@ -20968,6 +20995,7 @@ internal object ChatHistoryRebuild {
         mediaBaseDir: java.io.File,
         sessionsRoot: java.io.File,
         visionPlaceholderFor: (String?) -> String?,
+        suppressSentTime: Boolean = false,
     ): LLMMessage {
         with(entity) {
             val r = if (role == "user") LLMMessage.Role.USER else LLMMessage.Role.ASSISTANT
@@ -21168,8 +21196,12 @@ internal object ChatHistoryRebuild {
                 dbMessageId = id,
                 reasoningContent = reasoningContent,
             )
-            // [FIX-261029-09] The stored send time, re-sent as it was.
-            return if (r == LLMMessage.Role.USER) UserMessageTime.withNote(msg, sentTime) else msg
+            // [FIX-261029-09] The stored send time, re-sent as it was —
+            // except while the "no system prompt" toggle is ON, when no
+            // app-written note rides along with the user's text at all.
+            return if (r == LLMMessage.Role.USER) {
+                UserMessageTime.withNote(msg, if (suppressSentTime) null else sentTime)
+            } else msg
         }
     }
 
